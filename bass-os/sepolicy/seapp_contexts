@@ -1,0 +1,2 @@
+# Przypisanie domeny SELinux do aplikacji (SZKIC)
+user=_app seinfo=platform name=pl.heroicbass.launcher domain=heroicbass_app type=app_data_file levelFrom=all

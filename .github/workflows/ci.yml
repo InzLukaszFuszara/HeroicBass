@@ -1,0 +1,60 @@
+# Każdy push i pull request: testy BDD (Cucumber) + APK do pobrania z zakładki Actions.
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Testy BDD i APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Sprawdzenie Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Gradle (z pamięcią podręczną)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Testy BDD
+        run: ./gradlew --no-daemon testDebugUnitTest
+
+      - name: Raport testów
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: raport-testow
+          path: |
+            app/build/reports/cucumber/
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+
+      - name: APK (release)
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: APK do pobrania
+        uses: actions/upload-artifact@v7
+        with:
+          name: HeroicBass-${{ github.sha }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error

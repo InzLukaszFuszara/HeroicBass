@@ -1,0 +1,20 @@
+// Szkic: wbudowanie "Heroic dla Bass OS" w obraz Bass OS jako aplikacji systemowej.
+// Umieść katalog jako addon Bass Toolkit (np. vendor/bass/addons/heroicbass/)
+// i skopiuj tu zbudowane APK jako HeroicBass.apk.
+
+android_app_import {
+    name: "HeroicBass",
+    apk: "HeroicBass.apk",
+    presigned: true,
+    privileged: true,
+    product_specific: true,
+    dex_preopt: { enabled: false },
+    required: ["privapp-permissions-heroicbass.xml"],
+}
+
+prebuilt_etc {
+    name: "privapp-permissions-heroicbass.xml",
+    src: "privapp-permissions-heroicbass.xml",
+    sub_dir: "permissions",
+    product_specific: true,
+}

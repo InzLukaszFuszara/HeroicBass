@@ -1,0 +1,18 @@
+# SZKIC – do sprawdzenia na konkretnym buildzie Bass OS (audit2allow z logów dmesg).
+# Cel: aplikacja-launcher (domena priv_app po podpisaniu kluczem platformy lub
+# własna domena heroicbass_app) dostaje dostęp do węzła renderującego GPU,
+# żeby Wine + DXVK mogły używać Vulkana przez Mesa (Intel ANV / AMD RADV).
+
+type heroicbass_app, domain;
+app_domain(heroicbass_app)
+net_domain(heroicbass_app)
+
+# GPU: /dev/dri/renderD128 (w Bliss/Bass OS zwykle typ gpu_device)
+allow heroicbass_app gpu_device:chr_file rw_file_perms;
+allow heroicbass_app gpu_device:dir search;
+
+# Uruchamianie binariów z imagefs w katalogu danych aplikacji (Wine, glibc)
+allow heroicbass_app app_data_file:file { execute execute_no_trans };
+
+# Ewentualnie: dostęp do pamięci współdzielonej dla wineserver (esync / memfd)
+allow heroicbass_app self:process execmem;
