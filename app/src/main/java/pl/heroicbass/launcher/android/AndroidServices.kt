@@ -24,6 +24,11 @@ import pl.heroicbass.launcher.core.runtime.SystemProbe
 import pl.heroicbass.launcher.core.runtime.CheckStatus
 import pl.heroicbass.launcher.core.runtime.GameSetup
 import pl.heroicbass.launcher.core.runtime.LaunchCommand
+import pl.heroicbass.launcher.core.runtime.GameProcess
+import pl.heroicbass.launcher.core.runtime.GpuVendor
+import pl.heroicbass.launcher.core.runtime.ImageFsEnv
+import pl.heroicbass.launcher.core.runtime.RunningGame
+import pl.heroicbass.launcher.core.logs.GameLogs
 import pl.heroicbass.launcher.core.download.epic.EpicLaunch
 import pl.heroicbass.launcher.core.download.gog.GogRedist
 import pl.heroicbass.launcher.core.model.Store
@@ -102,6 +107,7 @@ class AndroidSystemProbe(private val ctx: Context) : SystemProbe {
         runCatching { ctx.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
     override fun imageFsInstalled() = File(ctx.container.paths.wineDir, "bin/wine").exists()
     override fun exists(path: String) = File(path).exists()
+    override fun pulseAudioInstalled() = File(ctx.container.paths.imageFs, "usr/bin/pulseaudio").exists()
 }
 
 /** Pobiera i rozpakowuje imagefs (tar.xz) z adresu podanego w Ustawieniach. */
@@ -144,12 +150,20 @@ class GameLauncher(private val c: AppContainer) {
             c.context.packageManager.getLaunchIntentForPackage(SystemDiagnostics.TERMUX_X11_PACKAGE)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let(c.context::startActivity)
         }
-        val builder = LaunchCommandBuilder(c.paths)
-        val logDir = File(c.context.filesDir, "logs").apply { mkdirs() }
+        if (c.running.isRunning(game.key)) throw IllegalStateException("„${game.title}” już działa")
+        // --- dźwięk: PulseAudio z imagefs -> AudioTrack ---
+        val pulse = runCatching { c.audio.start() }.getOrNull()
+        if (pulse == null) onStatus("Dźwięk niedostępny (brak PulseAudio w imagefs)")
+        val vendor = gpuVendor()
+        val icds = File(c.paths.imageFs, "usr/share/vulkan/icd.d").listFiles()?.map { it.absolutePath }.orEmpty()
+        val builder = LaunchCommandBuilder(c.paths, ImageFsEnv.base(c.paths.imageFs, icds, vendor, pulse))
+        val logDir = c.logDir
+        GameLogs.prune(logDir)
         val logName = game.key.replace(':', '_')
 
         // --- wersja Wine, prefiks, DXVK/VKD3D ---
         val runner = c.runners.resolve(config.runnerId).takeUnless { it.isBuiltin() }
+        runner?.let { r -> runCatching { c.runners.ensurePatched(r) }.onFailure { onStatus("Wine ${r.version}: ${it.message}") } }
         var toolOverrides: String? = null
         if (game.platform == Platform.WINDOWS) {
             val prefix = File(builder.prefixFor(game))
@@ -215,7 +229,18 @@ class GameLauncher(private val c: AppContainer) {
         val cmd = builder.build(game, config, backend, storeArgs, runner, toolOverrides)
         prepare(cmd)
         onStatus("Uruchamianie…")
-        val process = start(cmd, File(logDir, "$logName.log"), append = false)
+        val log = File(logDir, "$logName.log")
+        log.writeText(GameLogs.header(game.title, cmd, listOf(
+            "Wine: ${runner?.let { "${it.label} ${it.version}" } ?: "imagefs"}", "GPU: $vendor", "Dźwięk: ${if (pulse != null) "PulseAudio" else "brak"}",
+        )))
+        val process = start(cmd, log, append = true)
+        c.running.register(RunningGame(game.key, game.title, AndroidGameProcess(process), cmd,
+            if (game.platform == Platform.WINDOWS) runner?.wineBinary ?: "${c.paths.wineDir}/bin/wine" else null, System.currentTimeMillis()))
+        c.scope.launch {
+            process.waitFor()
+            c.running.finished(game.key)
+            if (c.running.list().isEmpty()) c.audio.stop()
+        }
 
         // --- czas gry i "ostatnio grane" ---
         val started = System.currentTimeMillis() / 1000
@@ -243,6 +268,9 @@ class GameLauncher(private val c: AppContainer) {
         return process
     }
 
+    private fun gpuVendor(): GpuVendor =
+        GpuVendor.fromPciId(runCatching { File("/sys/class/drm/renderD128/device/vendor").readText() }.getOrNull())
+
     private fun prepare(cmd: LaunchCommand) {
         File(cmd.env.getValue("TMPDIR")).mkdirs()
         cmd.env["WINEPREFIX"]?.let { File(it).mkdirs() }
@@ -255,4 +283,11 @@ class GameLauncher(private val c: AppContainer) {
             .redirectOutput(if (append) ProcessBuilder.Redirect.appendTo(log) else ProcessBuilder.Redirect.to(log))
             .apply { environment().putAll(cmd.env) }
             .start()
+}
+
+class AndroidGameProcess(private val p: Process) : GameProcess {
+    override val isAlive get() = p.isAlive
+    override fun waitFor(millis: Long) = p.waitFor(millis, java.util.concurrent.TimeUnit.MILLISECONDS)
+    override fun destroy() = p.destroy()
+    override fun destroyForcibly() { p.destroyForcibly() }
 }

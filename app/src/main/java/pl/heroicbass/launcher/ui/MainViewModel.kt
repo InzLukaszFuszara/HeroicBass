@@ -50,6 +50,9 @@ import pl.heroicbass.launcher.core.install.InstallKind
 import pl.heroicbass.launcher.core.install.InstallOptions
 import pl.heroicbass.launcher.core.install.VerifyReport
 
+data class RunningInfo(val key: String, val title: String, val startedAt: Long)
+data class OpenLog(val entry: pl.heroicbass.launcher.core.logs.LogEntry, val text: String)
+
 data class UiState(
     val games: List<Game> = emptyList(),
     val filter: LibraryFilter = LibraryFilter(),
@@ -89,6 +92,10 @@ data class UiState(
     val layout: ControllerLayout = ControllerLayout.XBOX,
     val swapSetting: Boolean? = null,
     val startInConsole: Boolean = false,
+    // --- działające gry, logi ---
+    val running: List<RunningInfo> = emptyList(),
+    val logs: List<pl.heroicbass.launcher.core.logs.LogEntry> = emptyList(),
+    val openLog: OpenLog? = null,
 ) {
     val visibleGames: List<Game>
         get() = Collections.sort(prefs, Collections.shelf(prefs, Collections.visible(prefs, Library.filter(games, filter), showHidden), shelf), sort)
@@ -128,6 +135,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         c.onSessionEnded = { reloadPrefs() }
+        c.running.addListener { list -> _state.update { it.copy(running = list.map { g -> RunningInfo(g.gameKey, g.title, g.startedAt) }) } }
         reloadPrefs()
         _state.update {
             it.copy(
@@ -194,6 +202,38 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { msg("Uruchomiono „${game.title}”"); reloadPrefs() }
             .onFailure { msg(it.message ?: "Nie udało się uruchomić gry") }
     }
+
+    fun stop(key: String) = viewModelScope.launch(Dispatchers.IO) {
+        val title = state.value.running.firstOrNull { it.key == key }?.title ?: key
+        msg("Zatrzymywanie „$title”…")
+        val r = c.running.stop(key)
+        msg(when (r) {
+            pl.heroicbass.launcher.core.runtime.StopOutcome.NOT_RUNNING -> "„$title” już nie działa"
+            pl.heroicbass.launcher.core.runtime.StopOutcome.KILLED -> "„$title” zamknięta siłą"
+            else -> "Zatrzymano „$title”"
+        })
+    }
+
+    fun isRunning(key: String) = state.value.running.any { it.key == key }
+
+    // --- logi ---
+    fun refreshLogs() = viewModelScope.launch(Dispatchers.IO) {
+        _state.update { it.copy(logs = pl.heroicbass.launcher.core.logs.GameLogs.list(c.logDir)) }
+    }
+
+    fun openLog(e: pl.heroicbass.launcher.core.logs.LogEntry) = viewModelScope.launch(Dispatchers.IO) {
+        _state.update { it.copy(openLog = OpenLog(e, pl.heroicbass.launcher.core.logs.GameLogs.tail(java.io.File(e.path)))) }
+    }
+
+    fun deleteLog(e: pl.heroicbass.launcher.core.logs.LogEntry) = viewModelScope.launch(Dispatchers.IO) {
+        java.io.File(e.path).delete()
+        _state.update { s -> s.copy(openLog = s.openLog?.takeIf { it.entry.path != e.path }) }
+        refreshLogs()
+    }
+
+    /** Kopia bez sekretów w cache/shared-logs – udostępniana przez FileProvider. */
+    fun exportLog(e: pl.heroicbass.launcher.core.logs.LogEntry): java.io.File =
+        pl.heroicbass.launcher.core.logs.GameLogs.exportRedacted(java.io.File(e.path), java.io.File(java.io.File(getApplication<Application>().cacheDir, "shared-logs"), e.name))
 
     fun setBackend(b: DisplayBackend) { _state.update { it.copy(backend = b) }; runDiagnostics() }
 
@@ -484,6 +524,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setDefaultRunner(id: String?) { c.runners.defaultRunnerId = id; refreshRunners() }
 
     fun setVulkanOverride(v: String) { c.tools.vulkanOverride = v; _state.update { it.copy(vulkanOverride = v) } }
+
+    /** Najnowsze imagefs z wydań projektu na GitHubie (budowane w Actions). */
+    fun installLatestImageFs() = viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            _state.update { it.copy(imageFsStatus = "Szukanie wydania…") }
+            fun get(url: String) = c.http.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { r ->
+                if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}"); r.body!!.string()
+            }
+            val rel = pl.heroicbass.launcher.core.runtime.ImageFsReleases.latest(get(pl.heroicbass.launcher.core.runtime.ImageFsReleases.API_URL))
+                ?: throw IllegalStateException("Brak wydań imagefs na GitHubie")
+            val sha = rel.sha256Url?.let { pl.heroicbass.launcher.core.runtime.ImageFsReleases.parseSha256(get(it)) }
+                ?: throw IllegalStateException("Wydanie imagefs ${rel.version} nie ma sumy SHA-256")
+            ImageFsInstaller(c).install(rel.archiveUrl, sha) { s -> _state.update { it.copy(imageFsStatus = "imagefs ${rel.version}: $s") } }
+        }.onSuccess { runDiagnostics() }.onFailure { e -> _state.update { it.copy(imageFsStatus = "Błąd: ${e.message}") } }
+    }
 
     fun installImageFs(url: String, sha256: String) = viewModelScope.launch(Dispatchers.IO) {
         runCatching { ImageFsInstaller(c).install(url, sha256) { s -> _state.update { it.copy(imageFsStatus = s) } } }

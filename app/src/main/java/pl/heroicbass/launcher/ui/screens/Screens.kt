@@ -87,6 +87,7 @@ fun LibraryScreen(vm: MainViewModel) {
             }
         }
         var manageCategories by remember { mutableStateOf(false) }
+        RunningBar(vm)
         ShelfBar(vm) { manageCategories = true }
         if (manageCategories) CategoriesDialog(vm) { manageCategories = false }
         if (s.shelf == pl.heroicbass.launcher.core.library.Shelf.All && s.filter.query.isBlank()) {
@@ -183,7 +184,9 @@ private fun GameDialog(vm: MainViewModel, g: Game, hasUpdate: Boolean, onClose: 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (g.installed) {
                     OutlinedButton(onClick = { vm.uninstall(g); onClose() }) { Text("Odinstaluj") }
-                    Button(onClick = {
+                    if (vm.isRunning(g.key)) {
+                        Button(onClick = { vm.stop(g.key); onClose() }) { Text("Zatrzymaj grę") }
+                    } else Button(onClick = {
                         vm.saveConfig(g, cfg.copy(launchArgs = args.split(' ').filter(String::isNotBlank)))
                         vm.play(g); onClose()
                     }) { Text("Graj") }
@@ -356,14 +359,16 @@ fun SettingsScreen(vm: MainViewModel) {
         }
 
         Text("Środowisko Wine (imagefs)", style = MaterialTheme.typography.titleLarge)
-        Text("Archiwum tar.xz z glibc, Wine x86_64, DXVK, VKD3D-Proton i Mesa, zbudowane z prefiksem katalogu aplikacji. Instrukcja: docs/IMAGEFS.md.")
+        Text("Archiwum z glibc, Wine, Mesa (RADV dla AMD) i PulseAudio, budowane w GitHub Actions projektu. Instrukcja: docs/IMAGEFS.md.")
+        Button(onClick = { vm.installLatestImageFs() }) { Text("Pobierz najnowsze z GitHuba") }
+        Text("Albo własne archiwum:", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(url, { url = it }, label = { Text("Adres archiwum imagefs (.tar.xz)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(sha, { sha = it }, label = { Text("SHA-256 (opcjonalnie)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = { vm.installImageFs(url, sha) }, enabled = url.startsWith("https://")) { Text("Pobierz i zainstaluj") }
             s.imageFsStatus?.let { Text(it) }
         }
-        Text("Heroic dla Bass OS 0.7.0 – nieoficjalny projekt inspirowany Heroic Games Launcher (GPL-3.0).",
+        Text("Heroic dla Bass OS 0.8.0 – nieoficjalny projekt inspirowany Heroic Games Launcher (GPL-3.0).",
             style = MaterialTheme.typography.bodySmall)
     }
 }

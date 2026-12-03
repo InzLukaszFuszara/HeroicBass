@@ -1,4 +1,4 @@
-# Heroic dla Bass OS – wersja 0.7.0
+# Heroic dla Bass OS – wersja 0.8.0
 
 [![CI](https://github.com/InzLukaszFuszara/HeroicBass/actions/workflows/ci.yml/badge.svg)](https://github.com/InzLukaszFuszara/HeroicBass/actions/workflows/ci.yml)
 [![Licencja: GPL-3.0](https://img.shields.io/badge/licencja-GPL--3.0-blue.svg)](LICENSE)
@@ -12,6 +12,24 @@ Nieoficjalny, natywny launcher gier z **Epic Games, GOG i Amazon** dla
 wzorowany na [Heroic Games Launcher](https://heroicgameslauncher.com).
 Heroic działa na Electronie, którego nie ma na Androidzie, więc to osobna aplikacja
 w **Kotlinie i Jetpack Compose**. Korzysta z tych samych API sklepów co Legendary i gogdl.
+
+## Nowości w 0.8
+
+- **imagefs budowane w GitHub Actions** (Debian trixie, Mesa z RADV dla AMD, PulseAudio, bash, cabextract, Wine 11.0)
+  z testem dymnym (PulseAudio, `wineboot`, `wine cmd`) i publikacją jako wydanie `imagefs-vX.Y.Z`;
+  w aplikacji przycisk **Pobierz najnowsze z GitHuba** (suma SHA-256 obowiązkowa).
+- **Dźwięk w grach**: PulseAudio z imagefs → pipe-sink → FIFO → `AudioTrack` (48 kHz, stereo).
+- **Pobrane wersje Wine bez `/lib64` w systemie**: interpreter ELF zmieniany w miejscu na loader z imagefs
+  (`ElfInterpreter.kt`, ten sam algorytm co `imagefs/elfinterp.py`; bez nowych segmentów, których nie znosi wine-preloader).
+- Wybór sterownika Vulkana wg karty (`/sys/class/drm/renderD128/device/vendor`: AMD → RADV), zmienne imagefs
+  (czcionki, gconv, EGL, sterowniki GL, certyfikaty).
+- **Zatrzymaj grę**: `wineserver -k` w prefiksie gry, potem SIGTERM, na końcu SIGKILL; pasek działających gier.
+- **Zakładka Logi**: podgląd końca logu, usuwanie, udostępnianie kopii bez sekretów (kod wymiany Epic, tokeny);
+  nagłówek logu z poleceniem, wersją Wine, kartą i dźwiękiem; najstarsze logi ponad 50 usuwane.
+- **Tokeny szyfrowane** AES-256-GCM kluczem z Android Keystore (jawny plik z 0.7 przepisywany przy pierwszym odczycie),
+  kopie zapasowe aplikacji wyłączone.
+- Diagnostyka: nowe sprawdzenie dźwięku, sprawdzenie loadera nie wymaga już zmian w obrazie Bass OS.
+- Gradle 9.9.3, AGP 9.5.3, Kotlin 2.5.0. Lista testów na sprzęcie: [docs/TEST-0.8.md](docs/TEST-0.8.md).
 
 ## Nowości w 0.7
 
@@ -139,9 +157,9 @@ Po wbudowaniu w obraz Bass OS jako aplikacja systemowa z własną domeną SELinu
 
 ### Pobrane wersje Wine a Android
 Zwykłe buildy Wine/Proton dla Linuksa oczekują interpretera `/lib64/ld-linux-x86-64.so.2`.
-Na czystym Androidzie go nie ma, dlatego obraz Bass OS powinien mieć dowiązanie `/lib64`
-do `imagefs/lib64` (`bass-os/BoardConfig-heroicbass.mk`). Bez niego działa tylko Wine z imagefs
-albo własne archiwum zbudowane z prefiksem imagefs (Menedżer Wine → „Własne archiwum”).
+Na Androidzie go nie ma, więc od 0.8 aplikacja przy instalacji wpisuje w programy Wine ścieżkę loadera
+z imagefs (zmiana w miejscu, `docs/IMAGEFS.md`). Dowiązanie `/lib64` w obrazie Bass OS
+(`bass-os/BoardConfig-heroicbass.mk`) nie jest już potrzebne, ale nadal działa.
 
 ### GPU
 Zwykła aplikacja nie ma dostępu do `/dev/dri/renderD128`, więc zostaje llvmpipe.

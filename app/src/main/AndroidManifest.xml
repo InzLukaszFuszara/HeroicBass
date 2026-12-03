@@ -18,8 +18,8 @@
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:theme="@style/Theme.HeroicBass"
-        android:extractNativeLibs="true"
         android:supportsRtl="true"
+        android:allowBackup="false"
         tools:targetApi="28">
 
         <activity
@@ -38,5 +38,15 @@
             android:name=".android.DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/log_paths" />
+        </provider>
     </application>
 </manifest>

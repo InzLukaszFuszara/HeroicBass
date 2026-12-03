@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # nazwy raportów testów mają polskie znaki
+  LC_ALL: C.UTF-8
+  LANG: C.UTF-8
+
 jobs:
   release:
     name: Wydanie ${{ github.ref_name }}

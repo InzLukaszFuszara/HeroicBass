@@ -31,7 +31,7 @@ Funkcja: Zmienne środowiskowe, nakładki i narzędzia Wine
     Kiedy buduję polecenie uruchomienia
     Wtedy argumenty polecenia to "/img/usr/bin/strace -f -o /tmp/log /moj/skrypt.sh /img/opt/wine/bin/wine /gry/W3/w3.exe"
     Oraz zmienna "DXVK_HUD" ma wartość "fps"
-    Oraz zmienna "PATH" ma wartość "/img/opt/wine/bin:/img/usr/bin:/moje"
+    Oraz zmienna "PATH" ma wartość "/img/opt/wine/bin:/img/usr/bin:/img/bin:/moje"
     Oraz zmienna "USER" ma wartość "xuser"
 
   Scenariusz: Instalator w prefiksie nie używa nakładek

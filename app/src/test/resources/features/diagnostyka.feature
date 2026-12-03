@@ -32,9 +32,24 @@ Funkcja: Diagnostyka systemu przed graniem
     Kiedy uruchamiam diagnostykę
     Wtedy sprawdzenie "exec" ma status "OK"
 
-  Scenariusz: Bez dowiązania /lib64 pobrane wersje Wine nie zadziałają
+  Scenariusz: Bez imagefs pobrane wersje Wine nie mają loadera
     Zakładając system z procesorem "x86_64" i targetSdk 28
     Kiedy uruchamiam diagnostykę
     Wtedy sprawdzenie "loader" ma status "WARNING"
-    Oraz komunikat "loader" wspomina "BoardConfig-heroicbass.mk"
+    Oraz komunikat "loader" wspomina "imagefs"
+    Oraz można grać
+
+  Scenariusz: Z imagefs pobrane wersje Wine działają bez /lib64 w systemie
+    Zakładając system z procesorem "x86_64" i targetSdk 28
+    Oraz zainstalowanym imagefs i Termux:X11
+    Kiedy uruchamiam diagnostykę
+    Wtedy sprawdzenie "loader" ma status "OK"
+    Oraz komunikat "loader" wspomina "loader z imagefs"
+
+  Scenariusz: Stary imagefs bez PulseAudio – gry bez dźwięku
+    Zakładając system z procesorem "x86_64" i targetSdk 28
+    Oraz imagefs bez PulseAudio
+    Kiedy uruchamiam diagnostykę
+    Wtedy sprawdzenie "audio" ma status "WARNING"
+    Oraz komunikat "audio" wspomina "imagefs 0.8"
     Oraz można grać

@@ -34,7 +34,10 @@ data class LaunchCommand(
     val workingDir: String,
 )
 
-class LaunchCommandBuilder(private val paths: RuntimePaths) {
+/**
+ * [runtimeEnv] – zmienne imagefs (sterowniki Vulkana, czcionki, PULSE_SERVER) z [ImageFsEnv.base].
+ */
+class LaunchCommandBuilder(private val paths: RuntimePaths, private val runtimeEnv: Map<String, String> = emptyMap()) {
 
     fun prefixFor(game: Game): String = "${paths.prefixesDir}/${game.store.name.lowercase()}_${sanitize(game.id)}"
 
@@ -64,9 +67,9 @@ class LaunchCommandBuilder(private val paths: RuntimePaths) {
         env["USER"] = "xuser"
         env["TMPDIR"] = paths.tmpDir
         val wineBin = runner?.wineBinary ?: "${paths.wineDir}/bin/wine"
-        env["PATH"] = "${wineBin.substringBeforeLast('/')}:${paths.imageFs}/usr/bin"
-        env["LD_LIBRARY_PATH"] = ((runner?.libDirs ?: emptyList()) +
-            listOf("${paths.imageFs}/usr/lib", "${paths.imageFs}/usr/lib/x86_64-linux-gnu")).joinToString(":")
+        env["PATH"] = "${wineBin.substringBeforeLast('/')}:${paths.imageFs}/usr/bin:${paths.imageFs}/bin"
+        env["LD_LIBRARY_PATH"] = ImageFsEnv.libraryPath(paths.imageFs, runner?.libDirs ?: emptyList())
+        env.putAll(runtimeEnv)
         env["DISPLAY"] = ":0"
         if (backend == DisplayBackend.TERMUX_X11) {
             env["XDG_RUNTIME_DIR"] = paths.tmpDir

@@ -12,6 +12,8 @@ interface SystemProbe {
     fun imageFsInstalled(): Boolean
     /** Czy plik istnieje (bez wymagania zapisu) – do sprawdzenia /lib64 z Bass OS. */
     fun exists(path: String): Boolean = false
+    /** Czy imagefs ma serwer PulseAudio (od imagefs 0.8). */
+    fun pulseAudioInstalled(): Boolean = false
 }
 
 enum class CheckStatus { OK, WARNING, ERROR }
@@ -51,11 +53,21 @@ object SystemDiagnostics {
         )
 
         add(
-            if (p.exists(SYSTEM_LOADER)) Check("loader", "Pobierane wersje Wine", CheckStatus.OK,
-                "Bass OS ma $SYSTEM_LOADER – działają GE-Proton, Kron4ek i inne buildy z Menedżera Wine")
-            else Check("loader", "Pobierane wersje Wine", CheckStatus.WARNING,
-                "Brak $SYSTEM_LOADER. Buildy z Menedżera Wine (GE-Proton, Kron4ek…) potrzebują dowiązania /lib64 do imagefs " +
-                    "w obrazie Bass OS (bass-os/BoardConfig-heroicbass.mk). Bez niego działa tylko Wine z imagefs.")
+            when {
+                p.exists(SYSTEM_LOADER) -> Check("loader", "Pobierane wersje Wine", CheckStatus.OK,
+                    "Bass OS ma $SYSTEM_LOADER – pobrane wersje Wine działają bez zmian")
+                p.imageFsInstalled() -> Check("loader", "Pobierane wersje Wine", CheckStatus.OK,
+                    "Pobrane wersje Wine (GE-Proton, Kron4ek…) dostają przy instalacji loader z imagefs")
+                else -> Check("loader", "Pobierane wersje Wine", CheckStatus.WARNING,
+                    "Najpierw pobierz środowisko Wine (imagefs) – pobrane wersje Wine korzystają z jego loadera, " +
+                        "bo Android nie ma $SYSTEM_LOADER")
+            }
+        )
+
+        add(
+            if (p.pulseAudioInstalled()) Check("audio", "Dźwięk", CheckStatus.OK, "PulseAudio z imagefs → AudioTrack")
+            else Check("audio", "Dźwięk", CheckStatus.WARNING,
+                "Brak PulseAudio w imagefs – gry będą bez dźwięku. Pobierz imagefs 0.8 lub nowszy.")
         )
 
         when (backend) {

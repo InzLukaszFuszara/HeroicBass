@@ -1,0 +1,64 @@
+name: imagefs
+
+# Buduje środowisko uruchomieniowe (glibc, Mesa/RADV, PulseAudio, Wine) pobierane
+# przez aplikację przy pierwszym starcie. Wydanie: tag imagefs-vX.Y.Z albo ręcznie.
+on:
+  push:
+    tags: ["imagefs-v*"]
+  pull_request:
+    paths: ["imagefs/**", ".github/workflows/imagefs.yml"]
+  workflow_dispatch:
+    inputs:
+      wine_version:
+        description: "Wersja Wine Kron4ek WoW64"
+        default: "11.0"
+
+permissions:
+  contents: write
+
+env:
+  LC_ALL: C.UTF-8
+  LANG: C.UTF-8
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Narzędzia
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq debootstrap patchelf file xz-utils
+
+      - name: Wersja
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/imagefs-v* ]]; then
+            echo "version=${GITHUB_REF_NAME#imagefs-v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Budowa imagefs
+        env:
+          WINE_VERSION: ${{ inputs.wine_version || '11.0' }}
+        run: sudo -E imagefs/build.sh out "${{ steps.v.outputs.version }}"
+
+      - name: Test dymny (ścieżka urządzenia, PulseAudio, Wine)
+        run: sudo -E imagefs/smoke-test.sh out/imagefs-${{ steps.v.outputs.version }}-x86_64.tar.xz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: imagefs-${{ steps.v.outputs.version }}
+          path: out/
+          retention-days: 14
+
+      - name: Wydanie
+        if: startsWith(github.ref, 'refs/tags/imagefs-v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/imagefs-* \
+            --title "imagefs ${{ steps.v.outputs.version }}" \
+            --notes "Środowisko uruchomieniowe dla Heroic dla Bass OS (x86_64). Aplikacja pobiera je sama; sumę SHA-256 sprawdza przed rozpakowaniem." \
+            --latest=false

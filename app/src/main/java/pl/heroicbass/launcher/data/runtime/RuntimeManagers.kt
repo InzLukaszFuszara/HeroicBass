@@ -60,6 +60,8 @@ class RunnerManager(
     private val runnersDir: File,
     private val cacheDir: File,
     private val builtinWine: String,
+    /** Loader z imagefs – wpisywany do programów pobranej wersji Wine (Android nie ma /lib64). */
+    private val loader: String? = null,
 ) {
     fun available(source: RunnerSource): List<RunnerRelease> = RunnerReleases.parse(source, http.text("${source.apiUrl}?per_page=40"))
 
@@ -92,10 +94,26 @@ class RunnerManager(
         val wine = RunnerReleases.locateWine(root) ?: run {
             target.deleteRecursively(); throw IOException("W archiwum nie ma bin/wine")
         }
+        loader?.let { l ->
+            onStatus("Dostosowanie do Androida…", 1f)
+            val report = pl.heroicbass.launcher.core.runtime.ElfInterpreter.patchTree(root, l)
+            if (report.noRoom.isNotEmpty()) {
+                target.deleteRecursively()
+                throw IOException("Nie można dostosować ${report.noRoom.first()} (brak miejsca na ścieżkę loadera)")
+            }
+        }
         val r = InstalledRunner(release.id, release.source.label, release.version, root.absolutePath, wine.absolutePath, TarExtractor.sizeOf(root))
         storage.saveRunner(r)
         if (defaultRunnerId == null) defaultRunnerId = r.id
         return r
+    }
+
+    /** Dla wersji zainstalowanych przed 0.8 – poprawia interpreter przy uruchomieniu. */
+    fun ensurePatched(runner: InstalledRunner) {
+        val l = loader ?: return
+        val wine = File(runner.wineBinary)
+        val current = runCatching { pl.heroicbass.launcher.core.runtime.ElfInterpreter.read(wine) }.getOrNull()
+        if (current != null && current != l) pl.heroicbass.launcher.core.runtime.ElfInterpreter.patchTree(File(runner.root), l)
     }
 
     fun remove(id: String) {
