@@ -1,6 +1,5 @@
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.plugin.serialization")
 }
@@ -51,14 +50,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
     lint {
         abortOnError = false
         checkReleaseBuilds = false
     }
     testOptions { unitTests.isReturnDefaultValues = true }
-    packaging { resources.excludes += setOf("META-INF/*") }
+    packaging {
+        resources.excludes += setOf("META-INF/*")
+        jniLibs.useLegacyPackaging = true
+    }
 }
 
 dependencies {
@@ -83,4 +84,8 @@ dependencies {
     testImplementation("io.cucumber:cucumber-java:7.20.1")
     testImplementation("io.cucumber:cucumber-junit:7.20.1")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }

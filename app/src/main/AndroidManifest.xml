@@ -18,7 +18,6 @@
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:theme="@style/Theme.HeroicBass"
-        android:extractNativeLibs="true"
         android:supportsRtl="true"
         tools:targetApi="28">
 
