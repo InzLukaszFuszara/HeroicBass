@@ -15,7 +15,7 @@ tar -xJf "$ARCHIVE" -C "$R"
 echo "==> manifest"; cat "$R/heroicbass-imagefs.json"; echo
 
 PULSE_MODULES=$(ls -d "$R"/usr/lib/pulse-*/modules | head -n1)
-export HOME=$R/home/xuser TMPDIR=$R/tmp
+export HOME=$R/home/xuser TMPDIR=$R/tmp XDG_RUNTIME_DIR=$R/tmp
 export PATH=$R/opt/wine/bin:$R/usr/bin:$R/bin
 export LD_LIBRARY_PATH=$R/lib/x86_64-linux-gnu:$R/usr/lib/x86_64-linux-gnu:$R/usr/lib/x86_64-linux-gnu/pulseaudio:$R/opt/wine/lib
 export VK_DRIVER_FILES=$(ls "$R"/usr/share/vulkan/icd.d/*.json | tr '\n' ':' | sed 's/:$//')
