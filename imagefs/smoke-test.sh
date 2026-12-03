@@ -29,7 +29,9 @@ step() { echo; echo "==> $*"; }
 fail() { echo "BŁĄD: $*" >&2; exit 1; }
 
 step "interpreter ELF"
-file "$R/usr/bin/bash" | grep -q "interpreter $R/lib64/ld-linux-x86-64.so.2" || fail "bash ma zły interpreter"
+INFO=$(file -L "$R/usr/bin/bash")
+echo "$INFO"
+[[ "$INFO" == *"interpreter $R/lib64/ld-linux-x86-64.so.2"* ]] || fail "bash ma zły interpreter"
 "$R/usr/bin/bash" --version | head -n1
 "$R/usr/bin/cabextract" --version
 "$R/usr/bin/patchelf" --version

@@ -12,7 +12,7 @@ import java.nio.ByteOrder
  * wersje Wine (GE-Proton, Kron4ek…) dostają więc ścieżkę do loadera z imagefs.
  * patchelf dokładałby nowy segment PT_LOAD, czego nie znosi wine-preloader – tu nowa
  * ścieżka zajmuje miejsce starej (.interp) i sąsiednich notatek (build-id, ABI-tag),
- * zbędnych w czasie działania. Ich nagłówki dostają typ PT_NULL.
+ * zbędnych w czasie działania (za .interp w GCC, przed nim w Debianie trixie). Ich nagłówki dostają typ PT_NULL.
  */
 object ElfInterpreter {
     const val PT_NULL = 0
@@ -22,7 +22,7 @@ object ElfInterpreter {
 
     enum class Result { OK, ALREADY, NOT_ELF64, NO_INTERPRETER, NO_ROOM }
 
-    private data class Ph(val index: Int, val type: Int, val offset: Long, val filesz: Long)
+    private data class Ph(val index: Int, val type: Int, val offset: Long, val vaddr: Long, val paddr: Long, val filesz: Long)
 
     /** Odczyt interpretera (null, gdy plik nie jest ELF64 z PT_INTERP). */
     fun read(file: File): String? = RandomAccessFile(file, "r").use { f ->
@@ -36,22 +36,27 @@ object ElfInterpreter {
     fun rewrite(file: File, interpreter: String): Result = RandomAccessFile(file, "rw").use { f ->
         val (phoff, entsize, phs) = header(f) ?: return Result.NOT_ELF64
         val interp = phs.firstOrNull { it.type == PT_INTERP } ?: return Result.NO_INTERPRETER
-        val start = interp.offset
+        var start = interp.offset
         var end = start + interp.filesz
         val current = ByteArray(interp.filesz.toInt().coerceIn(0, 4096)).also { f.seek(start); f.readFully(it) }
         if (current.takeWhile { it != 0.toByte() }.toByteArray().toString(Charsets.UTF_8) == interpreter) return Result.ALREADY
 
-        // notatki leżące tuż za .interp (z wyrównaniem do 8 bajtów) dokładamy do miejsca
+        // notatki tuż za .interp (GCC/ld) albo tuż przed nim (nowsze binutils, Debian trixie),
+        // z wyrównaniem do 8 bajtów, dokładamy do miejsca
         val consumed = mutableSetOf<Ph>()
         var grew = true
         while (grew) {
             grew = false
             for (p in phs) {
-                if ((p.type == PT_NOTE || p.type == PT_GNU_PROPERTY) && p !in consumed && p.offset in end..end + 8) {
-                    end = maxOf(end, p.offset + p.filesz)
-                    consumed += p
-                    grew = true
+                if ((p.type != PT_NOTE && p.type != PT_GNU_PROPERTY) || p in consumed) continue
+                val pEnd = p.offset + p.filesz
+                when {
+                    p.offset in end..end + 8 -> end = maxOf(end, pEnd)
+                    pEnd in start - 8..start -> start = minOf(start, p.offset)
+                    else -> continue
                 }
+                consumed += p
+                grew = true
             }
         }
         val bytes = interpreter.toByteArray(Charsets.UTF_8) + 0
@@ -59,6 +64,10 @@ object ElfInterpreter {
 
         f.seek(start)
         f.write(bytes + ByteArray((end - start - bytes.size).toInt()))
+        // p_offset, p_vaddr, p_paddr (gdy notatki były przed .interp, początek się przesuwa)
+        val shift = interp.offset - start
+        val addrs = ByteBuffer.allocate(24).order(ByteOrder.LITTLE_ENDIAN).putLong(start).putLong(interp.vaddr - shift).putLong(interp.paddr - shift).array()
+        f.seek(phoff + interp.index * entsize + 8); f.write(addrs)
         // p_filesz i p_memsz nagłówka PT_INTERP
         val sizes = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN).putLong(bytes.size.toLong()).putLong(bytes.size.toLong()).array()
         f.seek(phoff + interp.index * entsize + 32); f.write(sizes)
@@ -105,7 +114,7 @@ object ElfInterpreter {
         val pb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
         val phs = (0 until phnum).map { i ->
             val base = (i * entsize).toInt()
-            Ph(i, pb.getInt(base), pb.getLong(base + 8), pb.getLong(base + 32))
+            Ph(i, pb.getInt(base), pb.getLong(base + 8), pb.getLong(base + 16), pb.getLong(base + 24), pb.getLong(base + 32))
         }
         return Triple(phoff, entsize, phs)
     }

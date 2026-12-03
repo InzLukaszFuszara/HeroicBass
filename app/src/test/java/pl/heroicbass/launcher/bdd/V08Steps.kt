@@ -37,13 +37,20 @@ object ElfFixture {
     const val PT_LOAD = 1
     data class Built(val bytes: ByteArray, val noteIndexes: List<Int>, val codeOffset: Int)
 
-    fun program(interp: String, notes: List<Int>): Built {
-        val phnum = 2 + notes.size
-        val interpOff = (64 + 56 * phnum + 7) / 8 * 8
+    /** [notes] – notatki za .interp (układ GCC), [before] – przed nim (układ Debiana trixie). */
+    fun program(interp: String, notes: List<Int>, before: List<Int> = emptyList()): Built {
+        val phnum = 2 + notes.size + before.size
         val interpBytes = interp.toByteArray() + 0
         val segs = mutableListOf<IntArray>() // typ, offset, rozmiar
+        var pos = (64 + 56 * phnum + 7) / 8 * 8
+        before.forEachIndexed { i, size ->
+            pos = if (i == 0) (pos + 7) / 8 * 8 else (pos + 3) / 4 * 4
+            segs += intArrayOf(ElfInterpreter.PT_NOTE, pos, size)
+            pos += size
+        }
+        val interpOff = pos
         segs += intArrayOf(ElfInterpreter.PT_INTERP, interpOff, interpBytes.size)
-        var pos = interpOff + interpBytes.size
+        pos = interpOff + interpBytes.size
         notes.forEachIndexed { i, size ->
             pos = if (i == 0) (pos + 7) / 8 * 8 else (pos + 3) / 4 * 4
             segs += intArrayOf(ElfInterpreter.PT_NOTE, pos, size)
@@ -87,6 +94,22 @@ class ElfSteps {
     fun program(interp: String, sizes: String) {
         built = ElfFixture.program(interp, sizes.split(',').filter(String::isNotBlank).map(String::toInt))
         file.writeBytes(built.bytes); original = built.bytes.copyOf()
+    }
+
+    @Given("program ELF z notatkami {string} przed interpreterem {string}")
+    fun programDebian(sizes: String, interp: String) {
+        built = ElfFixture.program(interp, emptyList(), sizes.split(',').map(String::toInt))
+        file.writeBytes(built.bytes); original = built.bytes.copyOf()
+    }
+
+    @Then("segment PT_INTERP zaczyna się tam, gdzie pierwsza notatka")
+    fun poczatek() {
+        val phs = ElfFixture.phTypes(file.readBytes())
+        val interp = phs.first { it.first == ElfInterpreter.PT_INTERP }
+        assertEquals(ElfFixture.phTypes(original)[built.noteIndexes.first()].second, interp.second)
+        val b = ByteBuffer.wrap(file.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
+        val idx = phs.indexOf(interp)
+        assertEquals("p_vaddr = p_offset", interp.second, b.getLong(64 + idx * 56 + 16))
     }
 
     @When("zmieniam interpreter na {string}")

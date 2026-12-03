@@ -12,6 +12,15 @@ Funkcja: Pobrane wersje Wine dostają loader z imagefs
     Oraz zużyte notatki mają typ PT_NULL
     Oraz kod programu za notatkami jest nietknięty
 
+  Scenariusz: Notatki przed .interp – układ programów z Debiana trixie
+    Zakładając program ELF z notatkami "32,36" przed interpreterem "/lib64/ld-linux-x86-64.so.2"
+    Kiedy zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy wynik zmiany interpretera to "OK"
+    Oraz program ma interpreter "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Oraz segment PT_INTERP zaczyna się tam, gdzie pierwsza notatka
+    Oraz zużyte notatki mają typ PT_NULL
+    Oraz kod programu za notatkami jest nietknięty
+
   Scenariusz: Za mało miejsca – plik zostaje nietknięty
     Zakładając program ELF z interpreterem "/lib64/ld-linux-x86-64.so.2" i notatkami o rozmiarach ""
     Kiedy zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"

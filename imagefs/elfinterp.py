@@ -5,7 +5,7 @@ patchelf przy dłuższej ścieżce dokłada nowy segment PT_LOAD. To psuje progr
 ładowane przez własny loader, np. wine-preloader ("ELF load command address/offset
 not properly aligned"). Tu nowa ścieżka trafia tam, gdzie stara (.interp),
 a brakujące miejsce zajmują sąsiednie notatki (.note.gnu.build-id, .note.ABI-tag),
-zbędne w czasie działania. Ich nagłówki PT_NOTE / PT_GNU_PROPERTY dostają typ PT_NULL.
+zbędne w czasie działania – leżące za .interp (GCC) albo przed nim (Debian trixie). Ich nagłówki PT_NOTE / PT_GNU_PROPERTY dostają typ PT_NULL.
 
 Ten sam algorytm jest w aplikacji (ElfInterpreter.kt) – dla pobieranych wersji Wine.
 
@@ -32,18 +32,28 @@ def rewrite(path, interp):
     end = start + it[6]
     consumed = []
     grew = True
+    # notatki tuż za .interp (GCC/ld) albo tuż przed nim (nowsze binutils w Debianie trixie)
     while grew:
         grew = False
         for p in ph:
-            if p[1] in (PT_NOTE, PT_GNU_PROPERTY) and p not in consumed and end <= p[3] <= end + 8:
-                end = max(end, p[3] + p[6])
-                consumed.append(p)
-                grew = True
+            if p[1] not in (PT_NOTE, PT_GNU_PROPERTY) or p in consumed:
+                continue
+            p_end = p[3] + p[6]
+            if end <= p[3] <= end + 8:
+                end = max(end, p_end)
+            elif start - 8 <= p_end <= start:
+                start = min(start, p[3])
+            else:
+                continue
+            consumed.append(p)
+            grew = True
     new = interp.encode() + b"\0"
     if len(new) > end - start:
         return "za-malo-miejsca"
     data[start:end] = new + b"\0" * (end - start - len(new))
     base = phoff + it[0] * phentsize
+    shift = it[3] - start  # o ile przesunął się początek .interp
+    struct.pack_into("<QQQ", data, base + 8, start, it[4] - shift, it[5] - shift)  # p_offset, p_vaddr, p_paddr
     struct.pack_into("<QQ", data, base + 32, len(new), len(new))  # p_filesz, p_memsz
     for p in consumed:
         struct.pack_into("<I", data, phoff + p[0] * phentsize, PT_NULL)
