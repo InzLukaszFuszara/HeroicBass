@@ -151,6 +151,14 @@ class ElfSteps {
         File(dir, script).apply { parentFile.mkdirs() }.writeText("#!/bin/sh\necho winetricks\n")
     }
 
+    @Given("katalog Wine zawiera {string} z interpreterem bez miejsca na nową ścieżkę")
+    fun bezMiejsca(path: String) {
+        File(dir, path).apply { parentFile.mkdirs() }.writeBytes(ElfFixture.program("/lib64/ld-linux-x86-64.so.2", emptyList()).bytes)
+    }
+
+    @Then("plik {string} zgłosił brak miejsca")
+    fun zglosil(p: String) = assertTrue(report!!.noRoom.toString(), p in report!!.noRoom)
+
     @When("dostosowuję katalog Wine do loadera {string}")
     fun dostosowuje(l: String) { report = ElfInterpreter.patchTree(dir, l) }
 

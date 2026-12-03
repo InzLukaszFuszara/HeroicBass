@@ -39,3 +39,11 @@ Funkcja: Pobrane wersje Wine dostają loader z imagefs
     Kiedy dostosowuję katalog Wine do loadera "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
     Wtedy interpreter zmieniono w "bin/wine,bin/wineserver"
     Oraz żaden plik nie zgłosił braku miejsca
+
+  Scenariusz: Biblioteka bez miejsca nie blokuje instalacji, program – tak
+    Zakładając katalog Wine z programem "bin/wine", programem "bin/wineserver", biblioteką "lib/wine/x86_64-unix/ntdll.so" i skryptem "bin/winetricks"
+    Oraz katalog Wine zawiera "lib/libc.so.6" z interpreterem bez miejsca na nową ścieżkę
+    Oraz katalog Wine zawiera "bin/wine-preloader-x" z interpreterem bez miejsca na nową ścieżkę
+    Kiedy dostosowuję katalog Wine do loadera "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy plik "bin/wine-preloader-x" zgłosił brak miejsca
+    Oraz interpreter zmieniono w "bin/wine,bin/wineserver"

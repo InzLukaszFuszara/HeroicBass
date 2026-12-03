@@ -58,10 +58,14 @@ def has_interp(path):
     return False
 
 
+def is_shared_lib(name):
+    return ".so." in name or name.endswith(".so")
+
+
 def patch():
     """Najpierw zmiana w miejscu (bez ruszania segmentów – wymaga tego wine-preloader),
     a gdy brakuje miejsca – patchelf."""
-    inplace = fallback = failed = 0
+    inplace = fallback = failed = libs = 0
     for d, _, files in os.walk(ROOT):
         for name in files:
             p = os.path.join(d, name)
@@ -70,6 +74,11 @@ def patch():
             if elfinterp.rewrite(p, INTERP) == "ok":
                 inplace += 1
                 continue
+            if is_shared_lib(name):
+                # libc.so.6 itp.: interpreter działa tylko przy uruchomieniu biblioteki wprost,
+                # a patchelf przebudowałby segmenty biblioteki ładowanej przez ld.so – zostawiamy
+                libs += 1
+                continue
             r = subprocess.run(["patchelf", "--set-interpreter", INTERP, p], capture_output=True)
             if r.returncode == 0:
                 fallback += 1
@@ -77,7 +86,8 @@ def patch():
             else:
                 failed += 1
                 print(f"   BŁĄD {os.path.relpath(p, ROOT)}: {r.stderr.decode().strip()[:120]}")
-    print(f"   interpreter zmieniony w miejscu: {inplace}, przez patchelf: {fallback}, błędy: {failed}")
+    print(f"   interpreter zmieniony w miejscu: {inplace}, przez patchelf: {fallback}, "
+          f"biblioteki pominięte: {libs}, błędy: {failed}")
     if failed:
         sys.exit(1)
 

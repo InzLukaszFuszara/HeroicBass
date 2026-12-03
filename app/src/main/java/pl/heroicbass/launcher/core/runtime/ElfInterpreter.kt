@@ -88,13 +88,16 @@ object ElfInterpreter {
         root.walkTopDown().filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) && looksLikeElf(it) }.forEach { f ->
             when (rewrite(f, interpreter)) {
                 Result.OK -> patched += f.relativeTo(root).path
-                Result.NO_ROOM -> noRoom += f.relativeTo(root).path
+                // biblioteki (np. libc.so.6) mają interpreter tylko na wypadek uruchomienia wprost
+                Result.NO_ROOM -> if (!isSharedLibrary(f.name)) noRoom += f.relativeTo(root).path
                 Result.ALREADY -> ok++
                 else -> Unit
             }
         }
         return TreeReport(patched, noRoom, ok)
     }
+
+    fun isSharedLibrary(name: String) = name.endsWith(".so") || name.contains(".so.")
 
     private fun looksLikeElf(f: File): Boolean = f.length() >= 64 && f.inputStream().use { s ->
         val m = ByteArray(4); s.read(m) == 4 && m[0] == 0x7f.toByte() && m[1] == 'E'.code.toByte() && m[2] == 'L'.code.toByte() && m[3] == 'F'.code.toByte()
