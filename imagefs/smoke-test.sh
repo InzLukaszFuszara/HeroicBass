@@ -40,11 +40,12 @@ echo "$INFO"
 step "PulseAudio z pipe-sink (jak w aplikacji)"
 FIFO=$R/tmp/audio.fifo; rm -f "$FIFO"; mkfifo "$FIFO"
 (timeout 20 cat "$FIFO" > "$R/tmp/audio.raw") &
-"$R/usr/bin/pulseaudio" -n --daemonize=no --exit-idle-time=-1 --disable-shm=yes \
+LD_LIBRARY_PATH=$LD_LIBRARY_PATH:$PULSE_MODULES "$R/usr/bin/pulseaudio" -n --daemonize=no --exit-idle-time=-1 --disable-shm=yes \
   --dl-search-path="$PULSE_MODULES" \
   -L "module-native-protocol-unix socket=$R/tmp/pulse.sock auth-anonymous=1" \
   -L "module-pipe-sink file=$FIFO format=s16le rate=48000 channels=2 sink_name=android" \
   >"$R/tmp/pulse.log" 2>&1 &
+# (moduły mają RUNPATH /usr/lib/pulse-*/modules – w imagefs podajemy go w LD_LIBRARY_PATH)
 PA=$!
 for _ in $(seq 20); do "$R/usr/bin/pactl" info >/dev/null 2>&1 && break; sleep 0.5; done
 "$R/usr/bin/pactl" info | grep -E "Server Name|Default Sink" || { cat "$R/tmp/pulse.log"; fail "PulseAudio nie wystartował"; }

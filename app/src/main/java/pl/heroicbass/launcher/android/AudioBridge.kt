@@ -43,7 +43,8 @@ class AudioBridge(private val imageFs: String, private val logDir: File) {
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.to(File(logDir.apply { mkdirs() }, "pulseaudio.log")))
             .apply {
-                environment()["LD_LIBRARY_PATH"] = ImageFsEnv.libraryPath(imageFs)
+                // moduły mają RUNPATH /usr/lib/pulse-*/modules (libprotocol-native.so itd.)
+                environment()["LD_LIBRARY_PATH"] = ImageFsEnv.libraryPath(imageFs, listOf(modules))
                 environment()["HOME"] = "$imageFs/home/xuser"
                 environment()["TMPDIR"] = "$imageFs/tmp"
                 environment()["XDG_RUNTIME_DIR"] = "$imageFs/tmp"
