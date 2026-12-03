@@ -1,0 +1,32 @@
+# language: pl
+Funkcja: Pobrane wersje Wine dostają loader z imagefs
+  Android nie ma /lib64/ld-linux-x86-64.so.2, a aplikacja nie może go dodać.
+  Interpreter ELF jest zmieniany w miejscu – bez nowych segmentów, których nie znosi wine-preloader.
+
+  Scenariusz: Ścieżka loadera zajmuje miejsce .interp i sąsiednich notatek
+    Zakładając program ELF z interpreterem "/lib64/ld-linux-x86-64.so.2" i notatkami o rozmiarach "32,36,32"
+    Kiedy zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy wynik zmiany interpretera to "OK"
+    Oraz program ma interpreter "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Oraz liczba i położenie segmentów programu się nie zmieniły
+    Oraz zużyte notatki mają typ PT_NULL
+    Oraz kod programu za notatkami jest nietknięty
+
+  Scenariusz: Za mało miejsca – plik zostaje nietknięty
+    Zakładając program ELF z interpreterem "/lib64/ld-linux-x86-64.so.2" i notatkami o rozmiarach ""
+    Kiedy zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy wynik zmiany interpretera to "NO_ROOM"
+    Oraz plik programu jest nietknięty
+
+  Scenariusz: Ponowne dostosowanie niczego nie psuje
+    Zakładając program ELF z interpreterem "/lib64/ld-linux-x86-64.so.2" i notatkami o rozmiarach "32,36,32"
+    Kiedy zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Oraz zmieniam interpreter na "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy wynik zmiany interpretera to "ALREADY"
+    Oraz program ma interpreter "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+
+  Scenariusz: W katalogu Wine zmieniane są tylko programy
+    Zakładając katalog Wine z programem "bin/wine", programem "bin/wineserver", biblioteką "lib/wine/x86_64-unix/ntdll.so" i skryptem "bin/winetricks"
+    Kiedy dostosowuję katalog Wine do loadera "/data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2"
+    Wtedy interpreter zmieniono w "bin/wine,bin/wineserver"
+    Oraz żaden plik nie zgłosił braku miejsca

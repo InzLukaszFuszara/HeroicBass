@@ -10,10 +10,16 @@ import pl.heroicbass.launcher.core.model.Store
 import pl.heroicbass.launcher.core.install.FileIndex
 import pl.heroicbass.launcher.core.library.LibraryPrefs
 import pl.heroicbass.launcher.core.runtime.runners.InstalledRunner
+import pl.heroicbass.launcher.core.security.PlainTokenCipher
+import pl.heroicbass.launcher.core.security.TokenCipher
 import java.io.File
 
 /** Proste trwałe dane w plikach JSON w katalogu prywatnym aplikacji. */
-class JsonStorage(private val dir: File) {
+class JsonStorage(
+    private val dir: File,
+    /** Szyfr pliku tokenów (w aplikacji: klucz z Android Keystore). */
+    private val tokenCipher: TokenCipher = PlainTokenCipher,
+) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     init { dir.mkdirs() }
@@ -30,13 +36,35 @@ class JsonStorage(private val dir: File) {
         tmp.renameTo(file(name))
     }
 
-    // --- tokeny ---
-    @Synchronized fun tokens(store: Store): AuthTokens? = readMap("tokens.json", AuthTokens.serializer())[store.name]
-    @Synchronized fun saveTokens(store: Store, t: AuthTokens?) {
-        val m = readMap("tokens.json", AuthTokens.serializer()).toMutableMap()
-        if (t == null) m.remove(store.name) else m[store.name] = t
-        writeMap("tokens.json", AuthTokens.serializer(), m)
+    // --- tokeny (zaszyfrowane; stary jawny plik z 0.7 jest przepisywany przy pierwszym odczycie) ---
+    private val tokenSer = MapSerializer(String.serializer(), AuthTokens.serializer())
+
+    private fun readTokens(): Map<String, AuthTokens> {
+        val f = file("tokens.json")
+        if (!f.isFile) return emptyMap()
+        val stored = f.readText()
+        return runCatching {
+            val map = json.decodeFromString(tokenSer, if (tokenCipher.isEncrypted(stored)) tokenCipher.decrypt(stored) else stored)
+            if (!tokenCipher.isEncrypted(stored)) writeTokens(map) // migracja
+            map
+        }.getOrDefault(emptyMap()) // nieczytelny (np. klucz usunięty) = trzeba zalogować się ponownie
     }
+
+    private fun writeTokens(map: Map<String, AuthTokens>) {
+        val tmp = file("tokens.json.tmp")
+        tmp.writeText(tokenCipher.encrypt(json.encodeToString(tokenSer, map)))
+        tmp.renameTo(file("tokens.json"))
+    }
+
+    @Synchronized fun tokens(store: Store): AuthTokens? = readTokens()[store.name]
+    @Synchronized fun saveTokens(store: Store, t: AuthTokens?) {
+        val m = readTokens().toMutableMap()
+        if (t == null) m.remove(store.name) else m[store.name] = t
+        writeTokens(m)
+    }
+
+    /** Surowa zawartość pliku tokenów – do testów szyfrowania. */
+    @Synchronized fun rawTokensFile(): String? = file("tokens.json").takeIf { it.isFile }?.readText()
 
     // --- biblioteka (pamięć podręczna) ---
     @Synchronized fun cachedLibrary(): Map<String, Game> = readMap("library.json", Game.serializer())

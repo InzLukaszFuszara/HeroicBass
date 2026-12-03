@@ -1,49 +1,79 @@
 # imagefs – środowisko Wine dla Bass OS
 
-Aplikacja nie zawiera Wine w APK. Pobiera archiwum `imagefs.tar.xz` z adresu podanego
-w **Ustawieniach** i rozpakowuje je do:
+Aplikacja nie zawiera Wine w APK. Przy pierwszym uruchomieniu pobiera archiwum imagefs
+(**Ustawienia → Pobierz najnowsze z GitHuba**), sprawdza sumę SHA-256 i rozpakowuje je do:
 
 ```
 /data/data/pl.heroicbass.launcher/files/imagefs
 ```
 
+Można też podać adres własnego archiwum.
+
 ## Dlaczego własny rootfs
 
-Android używa biblioteki C *bionic*, a Wine i sterowniki Mesa wymagają *glibc*.
-Dlatego, podobnie jak Winlator, wozimy własny minimalny rootfs z glibc.
-Na Bass OS (x86_64) **nie potrzeba Box64 ani FEX**, bo procesor sam wykonuje kod x86_64.
+Android używa biblioteki C *bionic*, a Wine, Mesa i PulseAudio wymagają *glibc*.
+Dlatego, podobnie jak Winlator, wozimy własny minimalny rootfs (Debian trixie).
+Na Bass OS (x86_64) **nie potrzeba Box64 ani FEX** – procesor sam wykonuje kod x86_64.
 
-## Wymagana zawartość
+## Zawartość (imagefs 0.8)
 
-| Ścieżka w imagefs            | Zawartość                                                    |
-|------------------------------|--------------------------------------------------------------|
-| `usr/lib`, `usr/lib/x86_64-linux-gnu` | glibc, libX11, libvulkan, libGL itd.               |
-| `usr/share/vulkan/icd.d/`    | `intel_icd.x86_64.json`, `radeon_icd.x86_64.json`, `lvp_icd` |
-| `opt/wine/bin/wine`          | Wine-GE albo Proton-GE (x86_64, WoW64)                       |
-| `opt/wine/lib/wine/dxvk`     | DXVK (d3d9–11), VKD3D-Proton (d3d12) – kopiowane do prefiksu |
-| `home/xuser`                 | katalog domowy                                               |
-| `tmp`                        | pliki tymczasowe, gniazdo X11 dla Termux:X11                 |
+| Ścieżka                                   | Zawartość                                                     |
+|-------------------------------------------|---------------------------------------------------------------|
+| `lib64/ld-linux-x86-64.so.2`              | loader glibc – wpisany jako interpreter we wszystkich programach |
+| `usr/lib/x86_64-linux-gnu`                | glibc, libX11, libvulkan, Mesa (RADV, ANV, lavapipe), PulseAudio |
+| `usr/share/vulkan/icd.d/`                 | `radeon_icd`, `intel_icd`, `lvp_icd` (aplikacja wybiera ICD wg karty) |
+| `usr/bin/pulseaudio`, `pactl`, `pacat`    | serwer dźwięku z pipe-sink do FIFO czytanego przez AudioTrack |
+| `usr/bin/bash`, `cabextract`, `7z`, `curl` | dla winetricks                                               |
+| `usr/bin/vulkaninfo`                      | diagnostyka                                                   |
+| `opt/wine`                                | Wine Kron4ek WoW64 (domyślnie 11.0)                           |
+| `heroicbass-imagefs.json`                 | manifest: wersja, Debian, Mesa, Wine, data budowy             |
 
-## Prefiks kompilacji (ważne)
+## Budowanie – GitHub Actions
 
-Interpreter ELF (`ld-linux-x86-64.so.2`) i ścieżki bibliotek są wkompilowane w pliki.
-Glibc i Wine trzeba zbudować z prefiksem równym katalogowi `imagefs` aplikacji
-(albo poprawić pliki narzędziem `patchelf --set-interpreter`).
+Workflow `.github/workflows/imagefs.yml`:
 
-## Szkic budowania (na Linuksie x86_64)
+- **tag `imagefs-vX.Y.Z`** – buduje, testuje i publikuje wydanie z `imagefs-X.Y.Z-x86_64.tar.xz` i `.sha256`;
+- **ręcznie** (Actions → imagefs → Run workflow) – z wyborem wersji Wine, wynik jako artefakt;
+- **pull request** zmieniający `imagefs/**` – budowa i test bez publikacji.
 
 ```bash
-# 1. bazowy rootfs
-debootstrap --variant=minbase --arch=amd64 bookworm rootfs http://deb.debian.org/debian
-chroot rootfs apt install -y libvulkan1 mesa-vulkan-drivers libgl1-mesa-dri libx11-6 libfreetype6 \
-    bash cabextract unzip p7zip-full curl   # winetricks
-# 2. Wine-GE / Proton-GE rozpakowany do rootfs/opt/wine
-# 3. poprawka interpretera
-find rootfs/opt/wine rootfs/usr/bin -type f -exec \
-  patchelf --set-interpreter /data/data/pl.heroicbass.launcher/files/imagefs/lib64/ld-linux-x86-64.so.2 {} \; 2>/dev/null
-# 4. archiwum
-tar -C rootfs -cJf imagefs.tar.xz .
-sha256sum imagefs.tar.xz
+git tag imagefs-v0.8.0 && git push origin imagefs-v0.8.0
 ```
 
-Archiwum hostuj przez HTTPS i podaj w aplikacji adres oraz sumę SHA-256.
+Lokalnie (Linux x86_64, root, `debootstrap`, `patchelf`):
+
+```bash
+sudo WINE_VERSION=11.0 imagefs/build.sh out 0.8.0
+sudo imagefs/smoke-test.sh out/imagefs-0.8.0-x86_64.tar.xz
+```
+
+## Ścieżki wkompilowane w pliki
+
+Interpreter ELF jest zapisany w każdym programie. `fixup.py` zmienia go na loader z imagefs
+**w miejscu** (`elfinterp.py`): nowa ścieżka zajmuje miejsce `.interp` i sąsiednich notatek
+(build-id, ABI-tag), bez nowych segmentów. `patchelf` jest tylko zapasowy – dokłada segment
+PT_LOAD, czego nie znosi `wine-preloader` („ELF load command address/offset not properly aligned”).
+
+Ten sam algorytm jest w aplikacji (`ElfInterpreter.kt`): wersje Wine pobierane w Menedżerze Wine
+(GE-Proton, Kron4ek, Proton-CachyOS…) dostają loader z imagefs przy instalacji, więc
+**Bass OS nie potrzebuje dowiązania `/lib64`**.
+
+Pozostałe ścieżki (biblioteki, sterowniki, czcionki, moduły gconv) aplikacja podaje
+w zmiennych środowiska – patrz `ImageFsEnv.kt` i `imagefs/smoke-test.sh`.
+
+## Dźwięk
+
+```
+gra (winepulse.drv) → PulseAudio z imagefs → module-pipe-sink → FIFO tmp/audio.fifo
+                                                                    ↓
+                                              AudioBridge.kt → AudioTrack (48 kHz, stereo, s16le)
+```
+
+Serwer startuje przy uruchomieniu gry (`PULSE_SERVER=unix:…/tmp/pulse.sock`) i kończy się po ostatniej grze.
+Log: zakładka **Logi** → `pulseaudio.log`.
+
+## Test dymny w Actions
+
+`smoke-test.sh` rozpakowuje archiwum w ścieżce urządzenia i sprawdza: interpreter programów, bash, cabextract,
+patchelf, start PulseAudio i dane w FIFO, `vulkaninfo` (lavapipe), `wine --version`, `wineboot -i`
+(prefiks z `kernel32.dll`) oraz `wine cmd /c echo`.

@@ -17,8 +17,8 @@ android {
         // wbudowana w obraz Bass OS można to później zmienić (patrz bass-os/).
         @Suppress("ExpiredTargetSdkVersion")
         targetSdk = 28
-        versionCode = 7
-        versionName = "0.7.0"
+        versionCode = 8
+        versionName = "0.8.0"
 
         ndk { abiFilters += listOf("x86_64") }
     }

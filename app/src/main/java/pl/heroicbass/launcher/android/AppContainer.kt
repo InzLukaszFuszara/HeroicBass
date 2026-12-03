@@ -45,7 +45,18 @@ class AppContainer(val context: Context) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
-    val storage = JsonStorage(File(context.filesDir, "data"))
+    val storage = JsonStorage(
+        File(context.filesDir, "data"),
+        runCatching { pl.heroicbass.launcher.core.security.AesGcmTokenCipher({ KeystoreTokenKey.get() }).also { it.encrypt("test") } }
+            .getOrElse { pl.heroicbass.launcher.core.security.PlainTokenCipher },
+    )
+    val logDir: File get() = File(context.filesDir, "logs").apply { mkdirs() }
+    val audio by lazy { AudioBridge(paths.imageFs, logDir) }
+    val running = pl.heroicbass.launcher.core.runtime.RunningGames(exec = { cmd ->
+        ProcessBuilder(cmd.argv).directory(File(cmd.workingDir)).redirectErrorStream(true)
+            .redirectOutput(ProcessBuilder.Redirect.appendTo(File(logDir, "app-stop.log")))
+            .apply { environment().putAll(cmd.env) }.start().waitFor(10, TimeUnit.SECONDS)
+    })
 
     val epic = EpicClient(http, storage)
     val gog = GogClient(http, storage)
@@ -66,7 +77,8 @@ class AppContainer(val context: Context) {
         imageFs = File(context.filesDir, "imagefs").absolutePath,
         prefixesDir = File(context.filesDir, "prefixes").absolutePath,
     )
-    val runners = RunnerManager(http, storage, File(context.filesDir, "runners"), context.cacheDir, "${paths.wineDir}/bin/wine")
+    val runners = RunnerManager(http, storage, File(context.filesDir, "runners"), context.cacheDir, "${paths.wineDir}/bin/wine",
+        loader = "${paths.imageFs}/lib64/ld-linux-x86-64.so.2")
     val tools = ToolManager(http, storage, File(context.filesDir, "tools"), context.cacheDir)
 
     val gamesDir: File get() = File(context.getExternalFilesDir(null) ?: context.filesDir, "games")

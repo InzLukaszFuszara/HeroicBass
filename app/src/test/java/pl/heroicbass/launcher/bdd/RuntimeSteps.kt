@@ -25,6 +25,14 @@ class LaunchSteps {
     private var toolOverrides: String? = null
     private var cmd: LaunchCommand? = null
     private var error: Exception? = null
+    private var runtimeEnv: Map<String, String> = emptyMap()
+
+    @Given("środowisko imagefs dla karty AMD z dźwiękiem")
+    fun srodowiskoAmd() {
+        val icd = listOf("radeon_icd.x86_64.json", "lvp_icd.x86_64.json").map { "${paths.imageFs}/usr/share/vulkan/icd.d/$it" }
+        runtimeEnv = pl.heroicbass.launcher.core.runtime.ImageFsEnv.base(paths.imageFs, icd, pl.heroicbass.launcher.core.runtime.GpuVendor.AMD,
+            pl.heroicbass.launcher.core.runtime.PulseAudioSetup.serverAddress(paths.imageFs))
+    }
 
     @Given("imagefs jest w {string}")
     fun imagefs(p: String) { paths = RuntimePaths(imageFs = p, prefixesDir = p.substringBeforeLast('/') + "/prefixes") }
@@ -90,7 +98,7 @@ class LaunchSteps {
 
     @When("buduję polecenie uruchomienia")
     fun buduje() {
-        try { cmd = LaunchCommandBuilder(paths).build(game, config, runner = runner, toolOverrides = toolOverrides) } catch (e: Exception) { error = e }
+        try { cmd = LaunchCommandBuilder(paths, runtimeEnv).build(game, config, runner = runner, toolOverrides = toolOverrides) } catch (e: Exception) { error = e }
     }
 
     @Then("program to {string}")
@@ -131,11 +139,13 @@ class DiagnosticsSteps {
         var gpu = false
         var imageFs = false
         var loader = false
+        var pulse = false
         val packages = mutableSetOf<String>()
         override fun canAccess(path: String) = gpu && path == SystemDiagnostics.GPU_RENDER_NODE
         override fun isPackageInstalled(pkg: String) = pkg in packages
         override fun imageFsInstalled() = imageFs
         override fun exists(path: String) = loader && path == SystemDiagnostics.SYSTEM_LOADER
+        override fun pulseAudioInstalled() = pulse
     }
 
     private val probe = FakeProbe()
@@ -149,7 +159,10 @@ class DiagnosticsSteps {
     fun gpu() { probe.gpu = true }
 
     @Given("zainstalowanym imagefs i Termux:X11")
-    fun imagefs() { probe.imageFs = true; probe.packages += SystemDiagnostics.TERMUX_X11_PACKAGE }
+    fun imagefs() { probe.imageFs = true; probe.pulse = true; probe.packages += SystemDiagnostics.TERMUX_X11_PACKAGE }
+
+    @Given("imagefs bez PulseAudio")
+    fun imagefsBezPulse() { probe.imageFs = true; probe.pulse = false }
 
     @Given("dowiązaniem \\/lib64 w obrazie Bass OS")
     fun lib64() { probe.loader = true }

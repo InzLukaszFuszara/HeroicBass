@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Settings
@@ -128,6 +129,7 @@ private val destinations = listOf(
     Dest("Pobieranie", Icons.Default.Download),
     Dest("Wine", Icons.Default.WineBar),
     Dest("Konta", Icons.Default.AccountCircle),
+    Dest("Logi", Icons.Default.Description),
     Dest("Ustawienia", Icons.Default.Settings),
 )
 
@@ -159,6 +161,7 @@ private fun App(vm: MainViewModel) {
                 1 -> DownloadsScreen(vm)
                 2 -> WineScreen(vm)
                 3 -> AccountsScreen(vm)
+                4 -> pl.heroicbass.launcher.ui.screens.LogsScreen(vm)
                 else -> SettingsScreen(vm)
             }
         }
